@@ -1,0 +1,84 @@
+{
+  "projectType": "saas",
+  "projectName": "PowderNetwork",
+  "projectDescription": "A carpooling platform for ski and snowboard enthusiasts to find and share rides to mountain stations in Spain.",
+  "theme": "almond",
+  "primaryColor": "#7c7c7c",
+  "lightColor": "#070707",
+  "darkColor": "#c4c4c4",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart"]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/rides",
+              "features/stations",
+              "features/profiles",
+              "features/authentication"
+            ]
+          },
+          {
+            "group": "Self-Hosting",
+            "pages": [
+              "self-hosting/setup",
+              "self-hosting/environment-variables",
+              "self-hosting/supabase"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Database",
+            "pages": [
+              "reference/database-schema",
+              "reference/supabase-client"
+            ]
+          },
+          {
+            "group": "Components",
+            "pages": [
+              "reference/components/navbar",
+              "reference/components/ride-card",
+              "reference/components/create-ride-form",
+              "reference/components/filtered-rides"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Browse and search available rides to ski stations",
+    "Publish carpooling rides with origin, destination, seats, and departure time",
+    "Station directory with snow conditions and open/closed status",
+    "User authentication via Supabase (magic link / OAuth)",
+    "Rider profile with avatar, ski level, and contact info",
+    "Seat reservation system for upcoming rides",
+    "Gear space indicator for riders carrying equipment",
+    "Filterable ride feed by station and departure date"
+  ],
+  "publicApiSurface": [
+    "GET /stations — list all ski stations",
+    "GET /stations/[id] — station detail with associated rides",
+    "GET / — home feed with upcoming rides",
+    "POST /rides (via create-ride-form) — publish a new carpool ride",
+    "GET /publicar — publish ride page (auth required)",
+    "GET /perfil — user profile page (auth required)",
+    "GET /entrar — login/register page",
+    "GET /auth/callback — Supabase OAuth callback",
+    "createClient() — browser-side Supabase client (lib/supabase/client.ts)",
+    "createClient() — server-side Supabase client (lib/supabase/server.ts)",
+    "getAvatarEmoji(id) — resolve avatar emoji from avatar ID (lib/avatars.ts)",
+    "AVATARS — array of available avatar options (lib/avatars.ts)"
+  ]
+}
