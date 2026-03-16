@@ -1,0 +1,125 @@
+---
+title: "Rides"
+description: "How drivers publish carpooling trips and passengers reserve seats to reach ski stations."
+---
+
+## What is a ride?
+
+A ride is a carpool offer created by a driver heading to a specific ski station. Each ride stores the following fields in the `rides` table:
+
+| Field | Type | Description |
+|---|---|---|
+| `origin` | text | Departure city or meeting point (e.g. Barcelona, Madrid) |
+| `destination_id` | foreign key → `stations` | The target ski station |
+| `departure_time` | timestamptz | Date and time the car leaves |
+| `available_seats` | integer | Number of seats still open (1–8) |
+| `price_per_person` | numeric | Cost per passenger in euros; `0` displays as "Gratis" |
+| `has_gear_space` | boolean | Whether the driver has room for ski/snowboard equipment |
+| `driver_id` | foreign key → `profiles` | The user who created the ride |
+
+## Browsing and filtering rides
+
+The home page (`/`) fetches all rides ordered by `departure_time` ascending and passes them to the `FilteredRides` component. Two client-side controls let you narrow the list without a page reload:
+
+- **Station dropdown** — select a specific station to show only rides heading there. Matches on the joined `destination_id.name` value.
+- **Origin search** — free-text search that matches against both `origin` and the station name. A clear button (×) appears inside the field when it has a value.
+- **Clear all** — a "Limpiar" link resets both filters at once and only appears when at least one filter is active.
+
+Results render in a responsive grid: 1 column on mobile, 2 on `md`, 3 on `lg`.
+
+<Note>
+  Rides are fetched server-side on every request (`export const dynamic = 'force-dynamic'`), so a freshly published ride appears immediately after the page refreshes.
+</Note>
+
+## The hero "next ride" card
+
+The very first ride in the sorted list is highlighted in the hero section of the home page. It shows:
+
+- Station name with a mountain icon
+- Origin city
+- Driver avatar emoji and display name
+- Departure date and time
+- Available seats count
+- Price (or "Gratis")
+- Gear space badge (when `has_gear_space` is `true`)
+- A `HeroReserveButton` to claim a seat directly from the hero
+
+## Publishing a ride
+
+Navigate to `/publicar` to open the full-page ride form. The route is **protected** — unauthenticated users are redirected to `/entrar`.
+
+The `CreateRidePageForm` component is split into two sections:
+
+<Steps>
+  <Step title="Choose a destination">
+    A visual grid of station cards loaded from the `stations` table. Each card shows the station photo. Selecting one highlights it with a primary-colored border and renders a banner preview above the grid with the station name.
+  </Step>
+  <Step title="Fill in trip details">
+    Complete the following fields:
+
+    - **Punto de salida** — your departure city or address (required, text).
+    - **Fecha y hora** — date-time picker for when you leave (required, `datetime-local`).
+    - **Plazas** — number of available seats, between 1 and 8 (required, defaults to 3).
+    - **Precio / persona** — price in euros per passenger, minimum 0 (defaults to 0 = free).
+    - **Espacio equipo** — toggle button indicating whether you have gear space; defaults to `Sí` (true).
+  </Step>
+  <Step title="Submit">
+    Click **Publicar viaje**. On success a green confirmation screen appears for 1.5 s, then the page redirects to `/` and refreshes the feed.
+  </Step>
+</Steps>
+
+<Warning>
+  The submit button is disabled until a destination station is selected. An error banner appears below the form fields if the Supabase insert fails.
+</Warning>
+
+### Quick-publish dialog
+
+A lighter `CreateRideForm` dialog variant (used elsewhere in the UI) collects only the core fields — destination, origin, date/time, and seats — without the price or gear space options.
+
+## The ride card
+
+Each ride in the feed is rendered by the `RideCard` component. The card layout is:
+
+```
+┌─────────────────────────────────────┐
+│ 🏔 Station name          15€ / Gratis│
+│ 📍 Origin city                       │
+├─ Driver avatar · Driver name · Equipo┤
+│ 📅 Weekday, day month  🕐 HH:MM  👥 N│
+├─────────────────────────────────────┤
+│         [ Reservar → ]              │
+└─────────────────────────────────────┘
+```
+
+**Header row** — station name (with mountain icon) on the left, price on the right. When `price_per_person` is `0` the price renders as "Gratis".
+
+**Driver row** — the driver's avatar emoji (resolved from `avatar_url` via `getAvatarEmoji`), display name (`full_name` → `username` → "Rider" fallback), and a gear space badge.
+
+**Info row** — formatted departure date, time, and remaining seat count.
+
+**Reserve button** — see the [reserving a seat](#reserving-a-seat) section below.
+
+## Gear space indicator
+
+When `has_gear_space` is `true`, a small **Equipo** badge (backpack icon) appears next to the driver name on both the ride card and the hero next-ride panel. This badge is purely informational — it helps passengers who travel with skis, snowboards, or bags know the car has room.
+
+## Reserving a seat
+
+Both `RideCard` and `HeroReserveButton` implement the same reservation flow:
+
+<Steps>
+  <Step title="Click Reservar">
+    The button triggers `handleReserve`, which first calls `supabase.auth.getUser()` on the client.
+  </Step>
+  <Step title="Auth check">
+    If no session exists, the button does not proceed. Instead a prompt appears — "Inicia sesión para reservar →" — linking to `/entrar`. The ride is not modified.
+  </Step>
+  <Step title="Decrement seats">
+    For authenticated users, a Supabase `update` sets `available_seats` to `Math.max(0, current - 1)` for the matching ride `id`.
+  </Step>
+  <Step title="Confirmation">
+    The button is replaced with a green **¡Reservado!** badge. After 1.5 s the page refreshes to reflect the new seat count.
+  </Step>
+</Steps>
+
+When `available_seats` reaches `0`, the button renders as **Completo** and is disabled.

@@ -1,0 +1,178 @@
+---
+title: "FilteredRides"
+description: "Client-side ride list with station filter and origin search, rendering a responsive grid of RideCard components."
+---
+
+**File:** `components/ui/filtered-rides.tsx`  
+**Type:** Client Component (`'use client'`)
+
+`<FilteredRides>` receives the full rides array from a parent Server Component and handles all filtering in the browser. No additional network requests are made when filters change.
+
+---
+
+## Props
+
+```typescript
+interface Station {
+    id: string
+    name: string
+}
+
+interface FilteredRidesProps {
+    rides: any[]
+    stations: Station[]
+}
+```
+
+<ParamField path="rides" type="any[]" required>
+  The full array of ride objects to display and filter. Should be pre-fetched with joined fields:
+
+  ```typescript
+  supabase
+    .from('rides')
+    .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+    .order('departure_time', { ascending: true })
+  ```
+
+  Each ride must have `destination_id.name` as a string (not just a UUID) for the station filter to work, since filtering matches on the station `name` value.
+</ParamField>
+
+<ParamField path="stations" type="Station[]" required>
+  Array of `{ id, name }` objects used to populate the station filter dropdown. Pass only `id` and `name` — the component does not need `image_url` or other fields.
+
+  ```typescript
+  // Typical mapping from the full stations fetch:
+  stations.map((s) => ({ id: s.id, name: s.name }))
+  ```
+</ParamField>
+
+---
+
+## Filter controls
+
+The filter bar sits above the rides grid and contains two controls in a single row:
+
+### Station filter
+
+A `<select>` element populated with all `stations`. The default option is `"Todas las estaciones"` (empty value, no filter applied).
+
+When a station is selected, rides are filtered by comparing `ride.destination_id.name` to the selected station name:
+
+```typescript
+result = result.filter(ride => {
+  if (typeof ride.destination_id === 'object' && ride.destination_id?.name) {
+    return ride.destination_id.name === selectedStation
+  }
+  return false
+})
+```
+
+### Search input
+
+A free-text `<input>` that filters rides by origin or station name (case-insensitive substring match):
+
+```typescript
+const q = searchQuery.toLowerCase().trim()
+result = result.filter(ride => {
+  const origin = (ride.origin ?? '').toLowerCase()
+  const stationName = (
+    typeof ride.destination_id === 'object'
+      ? ride.destination_id?.name ?? ''
+      : ''
+  ).toLowerCase()
+  return origin.includes(q) || stationName.includes(q)
+})
+```
+
+A clear button (`X` icon) appears inside the input when it has a value.
+
+### Clear all
+
+A `"Limpiar"` button appears when either filter is active. Clicking it resets both `selectedStation` and `searchQuery` to their empty defaults.
+
+---
+
+## Results grid
+
+Filtered rides are rendered in a responsive CSS grid:
+
+```
+1 column  → below md breakpoint
+2 columns → md (768 px)
+3 columns → lg (1024 px)
+```
+
+Each ride is passed to a `<RideCard>` component:
+
+```tsx
+<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+  {filteredRides.map((ride) => (
+    <RideCard key={ride.id} ride={ride} />
+  ))}
+</div>
+```
+
+### Empty state
+
+When `filteredRides` is empty, a centered empty state is shown:
+
+| Condition | Heading | Subtext |
+|---|---|---|
+| No rides at all | `Sin viajes todavía` | `Sé el primero en publicar un viaje` |
+| Filters active, no match | `Sin resultados` | `Prueba con otros filtros` |
+
+The filtered empty state also shows a `"Limpiar filtros"` link.
+
+---
+
+## Performance
+
+Filtering is computed inside `React.useMemo`, re-running only when `rides`, `selectedStation`, or `searchQuery` changes:
+
+```typescript
+const filteredRides = React.useMemo(() => {
+  let result = rides
+  if (selectedStation) { /* station filter */ }
+  if (searchQuery.trim()) { /* search filter */ }
+  return result
+}, [rides, selectedStation, searchQuery])
+```
+
+---
+
+## Usage
+
+```tsx
+// app/page.tsx (Server Component)
+import { createClient } from '@/lib/supabase/server'
+import { FilteredRides } from '@/components/ui/filtered-rides'
+
+export default async function Home() {
+  const supabase = await createClient()
+  const { data: stations } = await supabase.from('stations').select('*')
+  const { data: rides } = await supabase
+    .from('rides')
+    .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+    .order('departure_time', { ascending: true })
+
+  return (
+    <FilteredRides
+      rides={rides ?? []}
+      stations={(stations ?? []).map((s) => ({ id: s.id, name: s.name }))}
+    />
+  )
+}
+```
+
+<Note>
+  Pass the full rides array from the server so that switching filters does not trigger a refetch. If the rides list is large, consider paginating on the server and passing a smaller initial set.
+</Note>
+
+---
+
+## Dependencies
+
+| Import | Purpose |
+|---|---|
+| `RideCard` from `@/components/ui/ride-card` | Renders individual ride items |
+| `Mountain`, `Search`, `X`, `ChevronDown` from `lucide-react` | Filter bar and empty-state icons |

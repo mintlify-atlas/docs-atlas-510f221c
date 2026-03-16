@@ -1,0 +1,179 @@
+---
+title: "Supabase setup"
+description: "Create and configure the Supabase project that powers PowderNetwork's database and authentication."
+---
+
+PowderNetwork uses Supabase for its database, authentication, and real-time capabilities. This guide walks you through creating a project and setting up all the required tables.
+
+## Create a Supabase project
+
+<Steps>
+  <Step title="Sign in to Supabase">
+    Go to [supabase.com/dashboard](https://supabase.com/dashboard) and sign in or create a free account.
+  </Step>
+  <Step title="Create a new project">
+    Click **New project**, choose an organization, give the project a name (e.g., `powder-network`), set a database password, and select the region closest to your users. Click **Create new project** and wait about two minutes for provisioning to complete.
+  </Step>
+  <Step title="Copy your API credentials">
+    Once the project is ready, go to **Project Settings → API** and copy the **Project URL** and **anon public** key. You'll add these to your `.env.local` file as described in the [environment variables guide](/self-hosting/environment-variables).
+  </Step>
+</Steps>
+
+## Create the database tables
+
+Open the **SQL Editor** in your Supabase dashboard and run the statements below to create the three tables used by PowderNetwork.
+
+### `profiles` table
+
+Stores extended user data linked to Supabase Auth users. The `id` column is a foreign key to `auth.users` and is populated automatically when a user signs up.
+
+```sql
+create table public.profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  username   text,
+  full_name  text,
+  phone      text,
+  ski_level  text check (ski_level in ('Beginner', 'Intermediate', 'Expert')),
+  avatar_url text
+);
+```
+
+### `stations` table
+
+Stores ski resort data. Each station can be linked to rides as a destination.
+
+```sql
+create table public.stations (
+  id              uuid primary key default gen_random_uuid(),
+  name            text not null,
+  image_url       text,
+  is_open         boolean not null default false,
+  snow_thickness  text,
+  season_info     text
+);
+```
+
+### `rides` table
+
+Stores carpooling rides posted by drivers. `driver_id` references a profile and `destination_id` references a station.
+
+```sql
+create table public.rides (
+  id               uuid primary key default gen_random_uuid(),
+  driver_id        uuid not null references public.profiles(id) on delete cascade,
+  destination_id   uuid not null references public.stations(id) on delete cascade,
+  origin           text not null,
+  departure_time   timestamptz not null,
+  available_seats  integer not null default 3 check (available_seats >= 0),
+  price_per_person numeric(6, 2) not null default 0,
+  has_gear_space   boolean not null default false
+);
+```
+
+## Enable Row Level Security
+
+Run the following statements to enable RLS on all three tables and add sensible default policies. These policies allow anyone to read data and restrict writes to authenticated users.
+
+```sql
+-- Enable RLS
+alter table public.profiles enable row level security;
+alter table public.stations enable row level security;
+alter table public.rides    enable row level security;
+
+-- Profiles: users can read any profile, but only update their own
+create policy "Profiles are publicly readable"
+  on public.profiles for select using (true);
+
+create policy "Users can insert their own profile"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
+create policy "Users can update their own profile"
+  on public.profiles for update
+  using (auth.uid() = id);
+
+-- Stations: anyone can read, only authenticated users can insert
+create policy "Stations are publicly readable"
+  on public.stations for select using (true);
+
+-- Rides: anyone can read, only authenticated users can insert; drivers can update their own
+create policy "Rides are publicly readable"
+  on public.rides for select using (true);
+
+create policy "Authenticated users can post rides"
+  on public.rides for insert
+  with check (auth.uid() = driver_id);
+
+create policy "Passengers can decrement available seats"
+  on public.rides for update
+  using (auth.role() = 'authenticated');
+
+create policy "Drivers can delete their own rides"
+  on public.rides for delete
+  using (auth.uid() = driver_id);
+```
+
+<Warning>
+  The "Passengers can decrement available seats" policy intentionally allows any authenticated user to update a ride row. In a production deployment you should tighten this — for example by creating a `reservations` table and using a database function to decrement seats atomically.
+</Warning>
+
+## Seed initial station data
+
+The app's home page and ride creation form rely on the `stations` table being populated. Run the following SQL to seed a few example resorts to get started:
+
+```sql
+insert into public.stations (name, image_url, is_open, snow_thickness, season_info)
+values
+  ('Baqueira Beret',  'https://images.unsplash.com/photo-1548777123-e216912df7d8', true,  '85 cm', 'Temporada activa'),
+  ('Sierra Nevada',   'https://images.unsplash.com/photo-1551524164-6cf2ac531400', true,  '60 cm', 'Temporada activa'),
+  ('Formigal',        'https://images.unsplash.com/photo-1491555103944-7c647fd857e6', false, '40 cm', 'Próximamente'),
+  ('Grandvalira',     'https://images.unsplash.com/photo-1512389142860-9c449e58a543', true,  '110 cm', 'Temporada activa');
+```
+
+<Note>
+  `next.config.ts` already allowlists `images.unsplash.com` as a remote image host, so Unsplash URLs work out of the box with Next.js `<Image>`.
+</Note>
+
+## Configure authentication
+
+PowderNetwork uses Supabase Auth with the magic-link (OTP email) flow. The auth callback is handled by the route at `app/auth/callback/route.ts`, which exchanges the one-time code for a session.
+
+<Steps>
+  <Step title="Enable email/magic-link provider">
+    In your Supabase dashboard, go to **Authentication → Providers**. Confirm that **Email** is enabled. Magic-link (passwordless) login is on by default when email is enabled — no extra configuration is needed.
+  </Step>
+
+  <Step title="Add redirect URLs">
+    Go to **Authentication → URL Configuration**. Under **Redirect URLs**, add the callback URL for each environment you'll use:
+
+    ```
+    http://localhost:3000/auth/callback
+    https://your-production-domain.com/auth/callback
+    ```
+
+    Supabase will reject auth redirects to any URL that is not on this list, so make sure to add your Vercel deployment URL once you have it.
+  </Step>
+
+  <Step title="Set the site URL">
+    In the same **URL Configuration** section, set the **Site URL** to your primary production domain (e.g., `https://powder-network.vercel.app`). This is used as the base URL in magic-link emails.
+  </Step>
+
+  <Step title="Create a profile on signup (optional trigger)">
+    By default a user row is created in `auth.users` on signup, but the corresponding row in `public.profiles` is only created when the user first saves their profile. If you want the row to exist immediately, add this trigger in the SQL editor:
+
+    ```sql
+    create or replace function public.handle_new_user()
+    returns trigger as $$
+    begin
+      insert into public.profiles (id)
+      values (new.id);
+      return new;
+    end;
+    $$ language plpgsql security definer;
+
+    create trigger on_auth_user_created
+      after insert on auth.users
+      for each row execute procedure public.handle_new_user();
+    ```
+  </Step>
+</Steps>

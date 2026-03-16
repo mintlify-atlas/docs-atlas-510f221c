@@ -1,0 +1,82 @@
+---
+title: "Stations"
+description: "How ski stations are listed, displayed, and used as ride destinations."
+---
+
+## What is a station?
+
+A station represents a ski resort that drivers can set as their ride destination. Each row in the `stations` table stores:
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | text | Display name of the resort (e.g. "Baqueira Beret") |
+| `image_url` | text | URL of the station's hero photograph |
+| `is_open` | boolean | Whether the resort is currently open |
+| `snow_thickness` | text | Current snow depth description (e.g. "120 cm") |
+| `season_info` | text | Season status label (e.g. "Temporada alta") |
+
+## Station directory on the home page
+
+The home page (`/`) renders all stations in a **bento grid** below the hero section. The grid has 2 columns on mobile and 4 on `md` breakpoint, with auto rows of 130 px (mobile) or 200 px (desktop).
+
+The first station always spans **2 columns and 2 rows**, giving it a prominent featured position. All other stations occupy a single cell.
+
+Each station tile shows:
+
+- The station photo as a full-bleed background with a dark gradient overlay.
+- An **open/closed pill** in the top-left corner:
+  - Green pulsing dot + "Open" when `is_open` is `true`.
+  - Red static dot + "Closed" when `is_open` is `false`.
+- The station **name** in the bottom-left in bold uppercase.
+- Snow thickness (`snow_thickness`) and season info (`season_info`) icons below the name. On non-featured tiles these details are hidden on mobile and shown from `md` upward.
+
+Every tile is a `<Link>` pointing to `/stations/[id]`. Hovering scales the background photo slightly and highlights the border with the primary color.
+
+<Tip>
+  Station names also scroll continuously in the **marquee ticker** between the hero and the main content area — a visual reminder of every available destination.
+</Tip>
+
+## Individual station page
+
+Navigating to `/stations/[id]` opens a dedicated station page. The page is server-rendered with `force-dynamic` so ride counts always reflect the current state.
+
+### Hero section
+
+The upper half of the page is a full-width hero image (`50vh` on mobile, `60vh` on desktop) with:
+
+- A gradient overlay fading to the page background.
+- The open/closed status pill (shows "Abierta" / "Cerrada" in Spanish).
+- The station name in large, bold uppercase typography.
+- Snow thickness and season info displayed with snowflake and wind icons on the right side.
+- A back link (← Volver) to the home page.
+
+If the station `id` doesn't exist in the database, the page renders a centered "Estación no encontrada" message with a home link.
+
+### Rides to this station
+
+Below the hero, the page lists all rides where `destination_id` matches the station's `id`, ordered by `departure_time` ascending. The count is displayed next to the section heading.
+
+Rides render using the same `RideCard` component as the home feed, in a responsive 1/2/3-column grid.
+
+When no rides exist yet, an empty state is shown:
+
+```
+     🏔
+  Sin viajes todavía
+  Sé el primero en publicar un viaje a [Station Name]
+```
+
+<Note>
+  The `/stations` route (without an `id`) renders a simpler card grid using the Next.js `Image` component and does not include ride listings or station condition data. The primary station experience is at `/stations/[id]`.
+</Note>
+
+## Open/closed status and snow conditions
+
+The `is_open` boolean controls the color and animation of the status pill across all station surfaces:
+
+| Value | Pill style | Icon |
+|---|---|---|
+| `true` | Green background, green text, "Open" / "Abierta" | Animated pulsing dot |
+| `false` | Red background, red text, "Closed" / "Cerrada" | Static dot |
+
+`snow_thickness` and `season_info` are free-text strings managed directly in the database. They display alongside snowflake and wind icons wherever station metadata appears.

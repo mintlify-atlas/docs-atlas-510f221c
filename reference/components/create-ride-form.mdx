@@ -1,0 +1,192 @@
+---
+title: "Create ride forms"
+description: "Reference for the dialog and full-page versions of the ride creation form."
+---
+
+PowderNetwork provides two components for creating rides. Both share the same Supabase insert logic but differ in layout and available fields.
+
+| Component | File | Layout | Extra fields |
+|---|---|---|---|
+| `CreateRideForm` | `components/ui/create-ride-form.tsx` | Modal / Dialog | — |
+| `CreateRidePageForm` | `components/ui/create-ride-page-form.tsx` | Full page | `price_per_person`, `has_gear_space` |
+
+---
+
+## CreateRideForm
+
+**File:** `components/ui/create-ride-form.tsx`  
+**Type:** Client Component (`'use client'`)
+
+A compact dialog (modal) version of the ride form, intended for quick creation without leaving the current page.
+
+### Props
+
+```typescript
+interface Station {
+  id: string
+  name: string
+  image_url: string
+}
+
+interface CreateRideFormProps {
+  stations: Station[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+```
+
+<ParamField path="stations" type="Station[]" required>
+  Array of station objects used to populate the destination picker. Fetch these from the `stations` table before rendering.
+</ParamField>
+
+<ParamField path="open" type="boolean" required>
+  Controls whether the dialog is visible. Passed directly to the underlying `<Dialog>` component.
+</ParamField>
+
+<ParamField path="onOpenChange" type="(open: boolean) => void" required>
+  Callback fired when the dialog requests an open/close state change. Use this to keep the parent's state in sync.
+</ParamField>
+
+### Usage
+
+```tsx
+import { CreateRideForm } from '@/components/ui/create-ride-form'
+import * as React from 'react'
+
+export function SomeClientComponent({ stations }) {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Publicar viaje</button>
+      <CreateRideForm
+        stations={stations}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
+  )
+}
+```
+
+### Form fields
+
+| Field | Input type | Required | Notes |
+|---|---|---|---|
+| Destination | Visual station picker (image grid) | Yes | Submit button disabled until a station is selected |
+| Origin | `text` | Yes | Placeholder: `"Ej: Barcelona, Madrid..."` |
+| Departure date/time | `datetime-local` | Yes | Dark color scheme applied |
+| Available seats | `number` | Yes | Range: 1–8, default: 3 |
+
+<Note>
+  `CreateRideForm` does **not** include `price_per_person` or `has_gear_space` fields. The inserted row uses the database defaults (`0` and `false` respectively). Use `CreateRidePageForm` if you need those fields.
+</Note>
+
+### Success behavior
+
+On a successful insert:
+
+1. A green `¡Viaje publicado!` confirmation state replaces the form inside the dialog.
+2. After 1.5 s, `onOpenChange(false)` is called to close the dialog, the form is reset, and `router.refresh()` re-fetches the rides list.
+
+---
+
+## CreateRidePageForm
+
+**File:** `components/ui/create-ride-page-form.tsx`  
+**Type:** Client Component (`'use client'`)
+
+A full-page form with richer visuals and two additional fields (`price_per_person` and `has_gear_space`). Used at the `/publicar` route.
+
+### Props
+
+```typescript
+interface Station {
+  id: string
+  name: string
+  image_url: string
+}
+
+interface CreateRidePageFormProps {
+  stations: Station[]
+}
+```
+
+<ParamField path="stations" type="Station[]" required>
+  Array of station objects used to populate the destination picker. Fetch these from the `stations` table in the parent Server Component.
+</ParamField>
+
+### Usage
+
+```tsx
+// app/publicar/page.tsx (Server Component)
+import { createClient } from '@/lib/supabase/server'
+import { CreateRidePageForm } from '@/components/ui/create-ride-page-form'
+
+export default async function PublicarPage() {
+  const supabase = await createClient()
+  const { data: stations } = await supabase.from('stations').select('id, name, image_url')
+
+  return (
+    <main>
+      <CreateRidePageForm stations={stations ?? []} />
+    </main>
+  )
+}
+```
+
+### Form fields
+
+| Field | Input type | Required | Notes |
+|---|---|---|---|
+| Destination | Visual station picker (image grid) | Yes | Shows a preview banner with station image when selected |
+| Origin | `text` | Yes | Placeholder: `"Ej: Barcelona, Madrid..."` |
+| Departure date/time | `datetime-local` | Yes | Dark color scheme applied |
+| Available seats | `number` | Yes | Range: 1–8, default: 3 |
+| Price per person | `number` | Yes | Min: 0, step: 1 (euros); default: 0 |
+| Gear space | Toggle button | Yes | Toggles `has_gear_space`; default: `true` (enabled) |
+
+### Success behavior
+
+On a successful insert:
+
+1. The entire form is replaced with a full-page `¡Viaje publicado!` confirmation with a large green checkmark.
+2. After 1.5 s, the user is redirected to `/` and `router.refresh()` is called.
+
+<Note>
+  Unlike `CreateRideForm`, `CreateRidePageForm` redirects unauthenticated users to `/entrar` instead of showing an inline error. Make sure the `/publicar` route is protected at the middleware level so users are redirected before the form even renders.
+</Note>
+
+---
+
+## Shared Supabase insert
+
+Both components insert a row into the `rides` table:
+
+```typescript
+await supabase.from('rides').insert([{
+  driver_id: user.id,
+  destination_id: selectedStation,  // uuid of the selected station
+  origin,
+  departure_time: date,             // datetime-local value (string)
+  available_seats: seats,
+  // CreateRidePageForm only:
+  price_per_person: price,
+  has_gear_space: hasGearSpace,
+}])
+```
+
+<Warning>
+  Both components verify the user is authenticated with `supabase.auth.getUser()` before attempting the insert. An unauthenticated insert will also be rejected by Supabase Row Level Security if your RLS policies are configured correctly.
+</Warning>
+
+---
+
+## Station picker
+
+Both forms render a responsive image grid where each station is shown as a thumbnail with its name overlaid. Clicking a station tile selects it.
+
+- `CreateRideForm` uses a `2 × N` / `3 × N` grid of `h-16` tiles
+- `CreateRidePageForm` uses a `2 × N` / `3 × N` grid of `h-24` tiles, plus a preview banner showing the selected station's hero image at the top of the section
+
+The submit button remains `disabled` until a station is selected (`!selectedStation`).

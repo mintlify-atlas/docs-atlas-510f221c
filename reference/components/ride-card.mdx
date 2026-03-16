@@ -1,0 +1,128 @@
+---
+title: "RideCard"
+description: "Card component that displays a single ride offer and handles seat reservation."
+---
+
+**File:** `components/ui/ride-card.tsx`  
+**Type:** Client Component (`'use client'`)
+
+The `<RideCard>` renders a single ride offer with destination, driver info, departure details, price, and a reservation button. It manages its own loading and success state, and writes directly to Supabase on reservation.
+
+---
+
+## Props
+
+```typescript
+export function RideCard({ ride }: { ride: any })
+```
+
+<ParamField path="ride" type="any" required>
+  A ride row from Supabase, with foreign keys expanded via `.select()` joins. The component reads the following fields:
+
+  <Expandable title="Expected ride shape">
+    ```typescript
+    {
+      id: string
+      origin: string
+      departure_time: string           // ISO timestamp
+      available_seats: number
+      price_per_person: number | string // 0 → displays "Gratis"
+      has_gear_space: boolean
+      destination_id: {
+        name: string                   // joined from stations
+      } | null
+      driver_id: {
+        full_name: string | null       // joined from profiles
+        username: string | null
+        avatar_url: string | null
+      } | null
+    }
+    ```
+
+    Produce this shape with the following Supabase query:
+
+    ```typescript
+    supabase
+      .from('rides')
+      .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+    ```
+  </Expandable>
+</ParamField>
+
+---
+
+## What it renders
+
+```
+┌─────────────────────────────────────────┐
+│ 🏔 Sierra Nevada            Gratis / €  │  ← destination + price
+│ 📍 Barcelona                            │  ← origin
+│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │
+│ 🎿 María García          🎒 Equipo      │  ← driver avatar + name + gear badge
+│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │
+│ 📅 sáb. 15 ene.  🕐 07:30  👥 3 plazas │  ← date, time, seats
+│                                         │
+│ [ Reservar  › ]                         │  ← CTA button
+└─────────────────────────────────────────┘
+```
+
+**Sections:**
+
+1. **Header row** — station name (with Mountain icon) and origin on the left; formatted price on the right. Price is displayed as `€NN` or `Gratis` when `price_per_person` is `0`.
+2. **Driver row** — avatar emoji (via `getAvatarEmoji`), driver display name (`full_name` → `username` → `'Rider'` fallback), and an `Equipo` badge when `has_gear_space` is `true`. Hidden when `driver_id` is null.
+3. **Info row** — formatted date (short weekday + day + month in `es-ES`), formatted time (HH:MM), and available seat count.
+4. **Reservation button** — see [Reservation logic](#reservation-logic) below.
+
+---
+
+## Reservation logic
+
+When a user clicks **Reservar**:
+
+1. `supabase.auth.getUser()` is called to confirm the user is signed in.
+2. If not signed in, `needsAuth` is set to `true` and a link to `/entrar` is shown above the button.
+3. If signed in, `available_seats` is decremented by 1 (floored at 0) via an `UPDATE` query.
+4. On success, the button is replaced with a green `¡Reservado!` confirmation state and `router.refresh()` is called after 1.5 s to re-fetch updated data.
+5. Any Supabase error is displayed in a destructive-styled banner above the button.
+
+**Button states:**
+
+| Condition | Button label |
+|---|---|
+| Default | `Reservar ›` |
+| Loading | Spinner (`Loader2`) |
+| `available_seats === 0` | `Completo` (disabled) |
+| After success | `¡Reservado!` (green, no longer a button) |
+
+---
+
+## Usage
+
+```tsx
+import { RideCard } from '@/components/ui/ride-card'
+
+// In a Server Component after fetching:
+const { data: rides } = await supabase
+  .from('rides')
+  .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+  .order('departure_time', { ascending: true })
+
+return (
+  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+    {rides.map((ride) => (
+      <RideCard key={ride.id} ride={ride} />
+    ))}
+  </div>
+)
+```
+
+---
+
+## Dependencies
+
+| Import | Purpose |
+|---|---|
+| `createClient` from `@/lib/supabase/client` | Auth check and seat update |
+| `getAvatarEmoji` from `@/lib/avatars` | Converts avatar ID to emoji |
+| `useRouter` from `next/navigation` | `router.refresh()` after reservation |
+| Various icons from `lucide-react` | Calendar, MapPin, Users, Mountain, Clock, Backpack, etc. |

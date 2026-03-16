@@ -1,0 +1,84 @@
+---
+title: "Profiles"
+description: "How users set up and edit their rider profile, including avatar and ski level."
+---
+
+## Profile fields
+
+Each authenticated user has a corresponding row in the `profiles` table, keyed by the Supabase Auth `user.id`. The editable fields are:
+
+| Field | Type | Description |
+|---|---|---|
+| `username` | text | Unique handle displayed as `@username` |
+| `full_name` | text | Display name shown on ride cards and the profile header |
+| `phone` | text | Contact phone number (e.g. `+34 600 000 000`) |
+| `ski_level` | text | Self-reported skill level: `Beginner`, `Intermediate`, or `Expert` |
+| `avatar_url` | text | Avatar identifier — one of the 8 predefined avatar IDs |
+
+## Editing your profile
+
+Navigate to `/perfil` to open the profile editor. The route is **protected** — if `supabase.auth.getUser()` returns no session, the page immediately redirects to `/entrar`.
+
+On load the page fetches the current profile row and pre-populates all fields. The form is split into two sections:
+
+### Personal details
+
+- **Username** — text input prefixed with `@`. Saved as `null` if left empty.
+- **Nombre completo** — full name input.
+- **Teléfono** — tel input with placeholder `+34 600 000 000`.
+
+### Ski level
+
+Three large toggle buttons arranged in a row:
+
+<CardGroup cols={3}>
+  <Card title="🟢 Principiante" icon="circle">
+    Value stored: `Beginner`. Green styling when selected.
+  </Card>
+  <Card title="🔵 Intermedio" icon="circle">
+    Value stored: `Intermediate`. Blue styling when selected.
+  </Card>
+  <Card title="🔴 Experto" icon="circle">
+    Value stored: `Expert`. Red styling when selected.
+  </Card>
+</CardGroup>
+
+The selected level also appears as a colored badge next to your name in the profile header.
+
+### Saving
+
+Clicking **Guardar perfil** runs `supabase.from('profiles').upsert(...)` with all current field values. On success, a green "¡Perfil actualizado!" confirmation screen appears for 1.2 s before redirecting to `/`.
+
+## Avatar picker
+
+The avatar is displayed as a large emoji tile in the profile header. Clicking it opens a dropdown grid of 8 options. Selecting an option immediately updates the preview and closes the picker; the choice is persisted when you save the form.
+
+The `avatar_url` column stores the avatar **id** (a plain string), not a URL. The `getAvatarEmoji(id)` helper in `lib/avatars.ts` maps the id to its emoji at render time — defaulting to ⛷️ for any unrecognized value.
+
+The 8 available avatars are:
+
+| ID | Emoji | Label |
+|---|---|---|
+| `skier` | ⛷️ | Esquiador |
+| `snowboarder` | 🏂 | Snowboarder |
+| `mountain` | 🏔️ | Montaña |
+| `snowflake` | ❄️ | Copo de nieve |
+| `penguin` | 🐧 | Pingüino |
+| `polar-bear` | 🐻‍❄️ | Oso polar |
+| `goggles` | 🥽 | Gafas de ski |
+| `medal` | 🏅 | Medalla |
+
+The default avatar assigned to new accounts during registration is `skier` (⛷️).
+
+<Note>
+  The avatar picker closes automatically when you click outside of it. This is handled by a `mousedown` event listener attached to the document and removed on cleanup.
+</Note>
+
+## Where profile data appears
+
+Profile information surfaces in several places across the app:
+
+- **Ride cards** — driver avatar emoji and `full_name` (or `username` fallback) appear in the driver row of every `RideCard`.
+- **Hero next-ride panel** — same driver info is shown on the featured upcoming ride on the home page.
+- **Profile header** — the `/perfil` page displays the avatar, display name, `@username`, email, and current ski level badge.
+- **Registration** — during sign-up at `/entrar`, the same `username`, `full_name`, `phone`, and `ski_level` fields are collected upfront and written to `profiles` immediately after the Supabase Auth account is created.

@@ -1,97 +1,76 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "PowderNetwork"
+description: "The carpooling platform for skiers and snowboarders. Find rides to your mountain station or share your car with fellow riders."
 ---
 
-## Setting up
-
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Set up PowderNetwork and start finding rides in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Core Features" icon="snowflake" href="/features/rides">
+    Explore rides, stations, profiles, and authentication.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Self-Hosting" icon="server" href="/self-hosting/setup">
+    Deploy your own instance of PowderNetwork.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Reference" icon="code" href="/reference/database-schema">
+    Database schema, Supabase client, and component API.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is PowderNetwork?
 
-Everything you need to create world-class documentation.
+PowderNetwork is a full-stack carpooling web application for the snow sports community. Drivers heading to ski and snowboard stations can publish their rides — origin, destination station, departure time, available seats, and price — while other riders can browse and reserve those seats.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+The platform is built with **Next.js 16**, **Supabase** for the database and authentication, and **Tailwind CSS** with **shadcn/ui** components.
 
-## Need inspiration?
+## Key features
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="Browse rides" icon="magnifying-glass">
+    Filter available rides by destination station and date. See driver info, departure time, seat availability, and price at a glance.
+  </Card>
+  <Card title="Publish a ride" icon="car">
+    Drivers fill out a simple form: pick a destination station, enter a departure point, choose date/time, and set the number of available seats.
+  </Card>
+  <Card title="Station directory" icon="mountain">
+    Browse all ski stations with live open/closed status, snow thickness, and season info. Each station has its own ride feed.
+  </Card>
+  <Card title="Rider profiles" icon="user">
+    Customise your profile with a username, full name, phone number, ski level (beginner/intermediate/expert), and emoji avatar.
+  </Card>
+  <Card title="Seat reservation" icon="ticket">
+    Reserve a seat on any available ride directly from the home page or station page with a single click.
+  </Card>
+  <Card title="Gear space" icon="backpack">
+    Drivers can flag that their car has extra space for ski/snowboard equipment so riders who need it can find the right car.
+  </Card>
+</CardGroup>
+
+## How it works
+
+<Steps>
+  <Step title="Create an account">
+    Sign up or log in using Supabase Auth — magic link or OAuth providers. Complete your rider profile with your ski level and avatar.
+  </Step>
+  <Step title="Find a ride">
+    Browse the home feed or navigate to a specific station page. Filter by station and date to find rides that match your plans.
+  </Step>
+  <Step title="Reserve your seat">
+    Click **Reservar** on any ride card. The available seat count updates in real time.
+  </Step>
+  <Step title="Or publish your own">
+    Got a car? Go to **Publicar viaje**, fill in the details, and let other riders from your community find you.
+  </Step>
+</Steps>
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router) |
+| Database & Auth | Supabase |
+| Styling | Tailwind CSS v4 |
+| UI Components | Radix UI / shadcn/ui |
+| Language | TypeScript |
+| Deployment | Vercel (recommended) |

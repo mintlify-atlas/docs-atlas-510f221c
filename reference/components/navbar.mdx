@@ -1,0 +1,96 @@
+---
+title: "Navbar"
+description: "Fixed top navigation bar with scroll-aware styling and auth-state-aware content."
+---
+
+**File:** `components/ui/navbar.tsx`  
+**Type:** Client Component (`'use client'`)
+
+The `<Navbar>` is a self-contained navigation bar that reads the current Supabase auth state and renders the appropriate UI — a `<UserMenu>` for authenticated users and an "Entrar" sign-in link for guests. It also becomes translucent with a backdrop blur when the user scrolls down the page.
+
+---
+
+## Props
+
+The `Navbar` component accepts no props. It manages all state internally.
+
+---
+
+## Behavior
+
+### Auth state
+
+On mount, the component calls `supabase.auth.getUser()` to determine the initial auth state. It also subscribes to `supabase.auth.onAuthStateChange` to react to sign-in and sign-out events that occur anywhere in the app (e.g. after a redirect from the auth page).
+
+- **Authenticated:** renders `<UserMenu user={user} onLogout={handleLogout} />`
+- **Unauthenticated:** renders a link to `/entrar` labeled "Entrar" with a `UserPlus` icon
+- **Loading:** renders nothing in the right slot until the first `getUser()` call resolves, preventing a flash of the wrong state
+
+### Scroll behavior
+
+A `scroll` event listener (passive, attached on mount) sets a `scrolled` boolean when `window.scrollY > 10`. The nav element toggles between:
+
+| State | Class applied |
+|---|---|
+| At top | `bg-transparent border-transparent` |
+| Scrolled | `bg-background/60 backdrop-blur-xl border-border/50` |
+
+The transition is animated with `transition-all duration-300`.
+
+### Logout
+
+When `handleLogout` is called by `<UserMenu>`, the navbar clears local `user` state and calls `router.refresh()` to re-run all Server Component data fetches on the current page.
+
+---
+
+## Usage
+
+Drop `<Navbar>` at the top of any page layout. No props needed.
+
+```tsx
+import { Navbar } from '@/components/ui/navbar'
+
+export default function Page() {
+  return (
+    <div className="min-h-screen bg-background">
+      <Navbar />
+      <main className="pt-14">{ /* 14 = nav height offset */ }
+        {/* page content */}
+      </main>
+    </div>
+  )
+}
+```
+
+<Note>
+  The navbar is `position: fixed` with `z-50`, so add `pt-14` (or equivalent) to the first section of your page to prevent content from being hidden beneath it.
+</Note>
+
+---
+
+## Internal structure
+
+```
+<nav> (fixed, full-width, z-50)
+  <div> (max-w-7xl, flex row)
+    <Link href="/">              ← PowderNetwork logo + wordmark
+    <div>                         ← Right slot
+      {loaded && (
+        {user
+          ? <UserMenu />          ← Authenticated
+          : <Link href="/entrar"> ← Guest
+        }
+      )}
+```
+
+---
+
+## Dependencies
+
+| Import | Purpose |
+|---|---|
+| `createClient` from `@/lib/supabase/client` | Browser Supabase client for auth |
+| `UserMenu` from `@/components/ui/user-menu` | Dropdown for authenticated users |
+| `Mountain` from `lucide-react` | Logo icon |
+| `UserPlus` from `lucide-react` | Sign-in link icon |
+| `useRouter` from `next/navigation` | `router.refresh()` after logout |

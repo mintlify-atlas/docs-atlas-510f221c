@@ -1,0 +1,130 @@
+---
+title: "Authentication"
+description: "How PowderNetwork uses Supabase Auth with SSR cookies to protect routes and manage sessions."
+---
+
+## Overview
+
+PowderNetwork uses [Supabase Auth](https://supabase.com/docs/guides/auth) for all authentication. Sessions are stored in HTTP cookies and validated server-side via the `@supabase/ssr` package, which means the server always has access to the current user without a client-side round-trip.
+
+## The /entrar page
+
+All sign-in and sign-up flows go through `/entrar`, a full-page split-layout form:
+
+- **Left panel** (desktop only) — an immersive background image with the PowderNetwork branding and floating stat badges (season, verified rides, instant booking).
+- **Right panel** — a tab-switched form with "Entrar" (login) and "Registro" (register) modes.
+
+### Signing in
+
+The login tab collects **email** and **password** and calls:
+
+```typescript
+await supabase.auth.signInWithPassword({ email, password })
+```
+
+On success the user is redirected to `/` with a `router.refresh()` to update the navbar state.
+
+### Registering
+
+The register tab collects additional fields before creating the account:
+
+- Full name and username (side by side)
+- Phone number
+- Ski level selector (Beginner / Intermediate / Expert)
+- Email and password
+
+A **password strength indicator** renders below the password field during registration. It scores the password on five criteria (length ≥ 6, length ≥ 10, uppercase letter, digit, special character) and displays a five-segment bar labeled Débil → Regular → Buena → Fuerte → Muy fuerte.
+
+Registration calls:
+
+```typescript
+const { data, error } = await supabase.auth.signUp({
+  email,
+  password,
+  options: {
+    emailRedirectTo: `${window.location.origin}/auth/callback`,
+    data: { full_name: fullName, phone: phone },
+  },
+})
+```
+
+Immediately after, if `data.user` is available, a `profiles` upsert writes `username`, `full_name`, `phone`, `ski_level`, and sets `avatar_url` to `'skier'` (the default avatar).
+
+A success message — "¡Cuenta creada! Revisa tu email para confirmarla." — tells the user to check their inbox before the account becomes active.
+
+## Middleware
+
+The `middleware.ts` file runs on every request that is not a static asset or image:
+
+```typescript
+export async function middleware(request: NextRequest) {
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { cookies: { getAll, setAll } }
+  )
+
+  // Always use getUser(), never getSession() — getUser() re-validates the JWT
+  await supabase.auth.getUser()
+
+  return supabaseResponse
+}
+```
+
+The middleware's job is **session refresh**: calling `getUser()` causes `@supabase/ssr` to transparently rotate expiring tokens and write updated cookies back to the response. It does not enforce any redirect rules — that responsibility sits with individual page components.
+
+<Warning>
+  The comment in `middleware.ts` is intentional: `getSession()` reads the session from storage without re-validating the JWT against the Supabase Auth server. Always use `getUser()` in middleware and server components to guarantee a valid, up-to-date session.
+</Warning>
+
+## Protected routes
+
+Two routes check authentication themselves and redirect to `/entrar` if no session is found:
+
+| Route | How it's protected |
+|---|---|
+| `/publicar` | Server component calls `supabase.auth.getUser()`; uses Next.js `redirect('/entrar')` |
+| `/perfil` | Client component calls `supabase.auth.getUser()` in a `useEffect`; uses `router.replace('/entrar')` |
+
+## Auth state in the navbar
+
+The `Navbar` component resolves the current user on mount with `supabase.auth.getUser()` and subscribes to future changes via `supabase.auth.onAuthStateChange`:
+
+```typescript
+const { data: { subscription } } = supabase.auth.onAuthStateChange(
+  (_event, session) => {
+    setUser(session?.user ?? null)
+  }
+)
+```
+
+Based on the resolved user state the navbar renders one of two controls:
+
+<CardGroup cols={2}>
+  <Card title="Authenticated" icon="user">
+    Renders the `UserMenu` component, which provides access to the profile page and a sign-out action.
+  </Card>
+  <Card title="Unauthenticated" icon="user-plus">
+    Renders an **Entrar** link button pointing to `/entrar`.
+  </Card>
+</CardGroup>
+
+The navbar intentionally delays rendering these controls until `loaded` is `true` (the initial `getUser()` call has resolved) to avoid a flash of the wrong state.
+
+## Session management with @supabase/ssr
+
+The `@supabase/ssr` package provides two Supabase client factories:
+
+```typescript
+// Server components and middleware
+import { createServerClient } from '@supabase/ssr'
+
+// Client components
+import { createBrowserClient } from '@supabase/ssr'
+```
+
+Both are configured with cookie helpers so the session cookie is read and written consistently across server and client environments. The server client in `lib/supabase/server.ts` is used in server components (home page, `/publicar`, station pages) while the browser client in `lib/supabase/client.ts` is used in client components (navbar, ride cards, profile form).
+
+## Auth modal
+
+An `AuthModal` component provides the same login and register functionality as `/entrar` but in a dialog overlay. It is available for use in inline contexts where a full-page redirect is not desired. The modal accepts an `onAuthSuccess` callback that fires after a successful sign-in so the parent component can react immediately (e.g. refreshing the ride list or enabling a reserved state).

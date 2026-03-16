@@ -1,80 +1,202 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get a local PowderNetwork instance running from zero in under ten minutes."
 ---
 
-## Get started in three steps
+By the end of this guide you'll have PowderNetwork running at `http://localhost:3000`, connected to a real Supabase project, with a working account you can use to browse stations, publish rides, and reserve seats.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+- **Node.js 18+** — check with `node -v`
+- **npm** (bundled with Node.js) or another package manager
+- A free [Supabase](https://supabase.com) account
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+## Set up the project
 
-### Step 2: Deploy your changes
+<Steps>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Step title="Clone the repository">
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+```bash
+git clone https://github.com/EliasEJ/powder-network.git
+cd powder-network
+```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+</Step>
 
-### Step 3: Go live
+<Step title="Install dependencies">
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install
+    ```
+  </Tab>
+  <Tab title="pnpm">
+    ```bash
+    pnpm install
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn install
+    ```
+  </Tab>
+</Tabs>
+
+This installs Next.js 16, `@supabase/ssr`, `@supabase/supabase-js`, Radix UI, Lucide React, and Tailwind CSS v4 — the full dependency set from `package.json`.
+
+</Step>
+
+<Step title="Create a Supabase project">
+
+1. Go to [supabase.com/dashboard](https://supabase.com/dashboard) and click **New project**.
+2. Give it a name (e.g., `powder-network`), choose a region close to your users, and set a database password.
+3. Wait for the project to finish provisioning — it takes about a minute.
+
+Once ready, open **Project Settings → API**. You'll need two values:
+
+| Setting | Where to find it |
+|---|---|
+| Project URL | **Project URL** field |
+| Anon / public key | **Project API keys → anon public** |
+
+</Step>
+
+<Step title="Set up environment variables">
+
+Create a `.env.local` file in the project root:
+
+```bash
+touch .env.local
+```
+
+Then add your Supabase credentials:
+
+```bash .env.local
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-public-key
+```
+
+Replace the placeholder values with the URL and key you copied in the previous step.
+
+<Warning>
+  Never commit `.env.local` to version control. It is already listed in `.gitignore` by default with Next.js projects, but double-check before pushing.
+</Warning>
+
+</Step>
+
+<Step title="Set up the database schema">
+
+PowderNetwork expects three tables in your Supabase database: `stations`, `rides`, and `profiles`. Run the following SQL in the Supabase **SQL Editor** (Dashboard → SQL Editor → New query):
+
+```sql
+-- Stations: ski resorts
+create table stations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  image_url text,
+  is_open boolean default false,
+  snow_thickness text,
+  season_info text
+);
+
+-- Profiles: one row per auth user
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  username text unique,
+  full_name text,
+  phone text,
+  ski_level text check (ski_level in ('Beginner', 'Intermediate', 'Expert')),
+  avatar_url text
+);
+
+-- Rides: carpooling trips
+create table rides (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid references profiles(id) on delete cascade,
+  destination_id uuid references stations(id) on delete cascade,
+  origin text not null,
+  departure_time timestamptz not null,
+  available_seats int not null default 1,
+  price_per_person numeric(6,2) not null default 0,
+  has_gear_space boolean default false,
+  created_at timestamptz default now()
+);
+```
+
+<Tip>
+  You can also add a few rows to `stations` right away so the home page has content to display. Include at least `name`, `is_open`, and optionally an `image_url` pointing to a public image.
+</Tip>
+
+</Step>
+
+<Step title="Enable email auth">
+
+In the Supabase dashboard, go to **Authentication → Providers** and make sure **Email** is enabled. The default settings (email confirmations on) match what PowderNetwork expects — after signing up, users receive a confirmation link before they can log in.
+
+<Note>
+  For local development you can disable email confirmation under **Authentication → Email Templates → Confirm signup** to skip the email step and log in immediately.
+</Note>
+
+</Step>
+
+<Step title="Start the dev server">
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). You should see the PowderNetwork home page with the hero section, station grid, and rides feed.
+
+</Step>
+
+<Step title="Sign up and explore">
+
+1. Click **Publicar viaje** (or navigate to `/entrar`) to open the auth page.
+2. Switch to the **Registro** tab.
+3. Fill in your full name, username, phone number, and ski level, then provide an email and password.
+4. Submit the form. If email confirmation is enabled you'll see a success banner — check your inbox and click the confirmation link.
+5. Once confirmed, log in with your credentials. You'll be redirected to the home page.
+6. Visit **/perfil** to customise your avatar and profile details.
+7. Try publishing a ride at **/publicar** — choose a station, set a departure location, pick a date and time, and submit.
+
+</Step>
+
+</Steps>
+
+## What's running
+
+After completing the steps above you have:
+
+<CardGroup cols={2}>
+  <Card title="Home page" icon="house" href="http://localhost:3000">
+    Hero section with the next upcoming ride, a station bento grid, and a filterable rides feed.
+  </Card>
+  <Card title="Auth" icon="lock" href="http://localhost:3000/entrar">
+    Email/password sign-in and registration with password strength indicator.
+  </Card>
+  <Card title="Publish a ride" icon="car" href="http://localhost:3000/publicar">
+    Auth-protected form to create a new carpool trip.
+  </Card>
+  <Card title="Profile editor" icon="user" href="http://localhost:3000/perfil">
+    Update your username, name, phone, ski level, and emoji avatar.
+  </Card>
+</CardGroup>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Rides" icon="ticket" href="/features/rides">
+    Learn how the ride feed, filtering, and seat reservation work.
+  </Card>
+  <Card title="Stations" icon="mountain" href="/features/stations">
+    Understand the station data model and per-station ride pages.
+  </Card>
+  <Card title="Authentication" icon="shield" href="/features/authentication">
+    Dive into how Supabase Auth, the middleware, and the two client helpers work together.
+  </Card>
+  <Card title="Self-hosting" icon="server" href="/self-hosting/setup">
+    Deploy PowderNetwork to production on Vercel or another host.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

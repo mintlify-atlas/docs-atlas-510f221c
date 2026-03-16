@@ -1,0 +1,114 @@
+---
+title: "Introduction"
+description: "PowderNetwork is a carpooling platform for skiers and snowboarders built with Next.js 16 and Supabase."
+---
+
+PowderNetwork connects riders who need a seat to the mountain with drivers who have space in their car. Instead of solo drives on icy roads, your community shares the trip — and splits the cost.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get a local instance running in under ten minutes.
+  </Card>
+  <Card title="Rides" icon="car" href="/features/rides">
+    Browse, filter, publish, and reserve rides.
+  </Card>
+  <Card title="Stations" icon="mountain" href="/features/stations">
+    Explore ski stations with live snow conditions.
+  </Card>
+  <Card title="Self-hosting" icon="server" href="/self-hosting/setup">
+    Deploy your own PowderNetwork instance.
+  </Card>
+</CardGroup>
+
+## What PowderNetwork does
+
+PowderNetwork is a full-stack web application with two roles:
+
+- **Drivers** publish a ride by choosing a destination station, entering a departure point, selecting a date and time, setting the number of available seats, a price per person, and optionally flagging space for ski or snowboard equipment.
+- **Riders** browse the feed, filter by station and date, and reserve a seat with a single click.
+
+Every user has a public profile that shows their full name, username, ski level (beginner, intermediate, or expert), and an emoji avatar.
+
+## Core concepts
+
+### Rides
+
+A ride represents a single car journey from an origin city or neighbourhood to a ski station. Each ride record stores:
+
+| Field | Description |
+|---|---|
+| `origin` | Free-text departure location entered by the driver |
+| `destination_id` | Foreign key referencing the `stations` table |
+| `departure_time` | Date and time of departure |
+| `available_seats` | Number of seats still open for reservation |
+| `price_per_person` | Cost per rider in euros (0 = free) |
+| `has_gear_space` | Whether the car has room for ski or snowboard gear |
+| `driver_id` | Foreign key referencing the `profiles` table |
+
+The home page always shows the soonest upcoming ride in a featured card and lists all rides in a filterable feed below.
+
+### Stations
+
+A station is a ski resort in the system. Station records hold the resort name, a cover image, live open/closed status, current snow thickness, and season info. The home page renders all stations in a bento grid; clicking a station opens a dedicated page that lists every ride heading there.
+
+### Profiles
+
+When a user signs up, PowderNetwork creates a row in the `profiles` table linked to their Supabase Auth user ID. The profile stores:
+
+- `username` — a unique handle (e.g., `@javi`)
+- `full_name` — display name shown on ride cards
+- `phone` — contact number visible to co-riders
+- `ski_level` — `Beginner`, `Intermediate`, or `Expert`
+- `avatar_url` — an emoji avatar key (e.g., `skier`, `snowboarder`)
+
+Users can update their profile at any time from `/perfil`.
+
+### Authentication
+
+Authentication is handled entirely by Supabase Auth. PowderNetwork uses email and password sign-in with email confirmation on registration. Two Supabase client helpers are maintained:
+
+- **Browser client** (`lib/supabase/client.ts`) — a `createBrowserClient` instance for Client Components that need to read or write data in the browser.
+- **Server client** (`lib/supabase/server.ts`) — an async `createServerClient` instance for Server Components and Route Handlers that reads cookies from `next/headers`.
+
+Next.js middleware (`middleware.ts`) runs on every non-static route and calls `supabase.auth.getUser()` to refresh the session token on each request. Routes that require authentication — `/publicar` and `/perfil` — redirect unauthenticated users to `/entrar`.
+
+## Platform architecture
+
+PowderNetwork uses the **Next.js 16 App Router** throughout. All pages under `app/` are React Server Components by default; individual files opt in to client-side rendering with `'use client'` where interactivity is needed (the auth form at `/entrar`, the profile editor at `/perfil`, and the filterable ride feed component).
+
+```
+app/
+├── layout.tsx          # Root layout with Geist font and dark-mode class
+├── page.tsx            # Home: hero, station grid, rides feed
+├── entrar/
+│   └── page.tsx        # Sign-in / sign-up form (client component)
+├── publicar/
+│   └── page.tsx        # Publish a ride (auth-protected, server component)
+├── perfil/
+│   └── page.tsx        # Edit profile (auth-protected, client component)
+├── stations/
+│   ├── page.tsx        # All stations (unused — home page handles this)
+│   └── [id]/
+│       └── page.tsx    # Per-station ride feed
+└── auth/
+    └── callback/       # Supabase Auth email confirmation handler
+```
+
+Data fetching happens server-side in Server Components using the server Supabase client. This means pages are rendered with fresh data on every request (`export const dynamic = 'force-dynamic'`) and no client-side loading states are needed for the main data flows.
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router) |
+| Database & Auth | Supabase (`@supabase/ssr` ^0.8, `@supabase/supabase-js` ^2.95) |
+| Styling | Tailwind CSS v4 |
+| UI primitives | Radix UI / shadcn |
+| Icons | Lucide React |
+| Language | TypeScript 5 |
+
+## What you'll need to run it
+
+- **Node.js** 18 or later
+- A **Supabase** project (free tier works)
+- Two environment variables: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+Head to the [quickstart](/quickstart) to get up and running.

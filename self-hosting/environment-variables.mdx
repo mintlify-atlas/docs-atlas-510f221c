@@ -1,0 +1,59 @@
+---
+title: "Environment variables"
+description: "Configure the required environment variables to connect PowderNetwork to your Supabase project."
+---
+
+PowderNetwork uses two environment variables to connect to Supabase. Both are required — the app will not start correctly without them.
+
+## Required variables
+
+<ParamField path="NEXT_PUBLIC_SUPABASE_URL" type="string" required>
+  The URL of your Supabase project. This is the base URL for all Supabase API calls made by the client and server.
+
+  Example: `https://abcdefghijklmnop.supabase.co`
+</ParamField>
+
+<ParamField path="NEXT_PUBLIC_SUPABASE_ANON_KEY" type="string" required>
+  The anon (public) API key for your Supabase project. This key is safe to expose to the browser — Row Level Security policies in Supabase control what data it can access.
+
+  Example: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...`
+</ParamField>
+
+## The `NEXT_PUBLIC_` prefix
+
+Both variables are prefixed with `NEXT_PUBLIC_`. In Next.js, this prefix causes the variable to be bundled into the client-side JavaScript and made available in the browser. This is intentional — Supabase's browser client (`createBrowserClient`) and the middleware both need access to these values at runtime.
+
+<Warning>
+  Do not add secrets (such as the Supabase `service_role` key) with the `NEXT_PUBLIC_` prefix. Any variable with this prefix is visible to anyone who inspects your app's source. The anon key is safe to expose because Supabase RLS policies restrict what it can do.
+</Warning>
+
+## Where to find these values
+
+<Steps>
+  <Step title="Open your Supabase project">
+    Go to [supabase.com/dashboard](https://supabase.com/dashboard) and select your project.
+  </Step>
+  <Step title="Navigate to Project Settings">
+    In the left sidebar, click **Project Settings**, then click **API** in the sub-menu.
+  </Step>
+  <Step title="Copy the values">
+    Under the **Project URL** section, copy the **URL** — this is your `NEXT_PUBLIC_SUPABASE_URL`.
+
+    Under the **Project API keys** section, copy the **anon public** key — this is your `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+  </Step>
+</Steps>
+
+## Example `.env.local` file
+
+Create this file in the root of your cloned repository. It is already listed in `.gitignore` so it will never be committed to version control.
+
+```bash .env.local
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
+```
+
+Replace both values with the ones copied from your Supabase dashboard.
+
+<Note>
+  After creating or editing `.env.local`, restart the development server (`npm run dev`) to pick up the new values. Next.js only reads environment files at startup.
+</Note>

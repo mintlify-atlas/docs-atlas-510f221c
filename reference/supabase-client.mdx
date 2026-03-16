@@ -1,0 +1,251 @@
+---
+title: "Supabase client utilities"
+description: "Reference for the browser and server Supabase clients, avatar helpers, and the cn() utility."
+---
+
+PowderNetwork exposes two Supabase client factories and a small set of shared utilities. All files live under `lib/`.
+
+---
+
+## Supabase clients
+
+<Tip>
+  Always use the **browser client** in `'use client'` files and the **server client** in Server Components, Route Handlers, and middleware. Mixing them causes session hydration issues.
+</Tip>
+
+<Tabs>
+  <Tab title="Browser client">
+    **File:** `lib/supabase/client.ts`
+
+    Use this client inside Client Components and browser event handlers. It is built with `createBrowserClient` from `@supabase/ssr`, which reads credentials from the `NEXT_PUBLIC_` environment variables that are bundled into the client.
+
+    ```typescript
+    'use client'
+
+    import { createBrowserClient } from '@supabase/ssr'
+
+    export function createClient() {
+        return createBrowserClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        )
+    }
+    ```
+
+    **When to use:**
+    - Inside `'use client'` components
+    - Click handlers and form submissions
+    - Auth state listeners (`supabase.auth.onAuthStateChange`)
+    - Anywhere `window` or React hooks are available
+
+    **Typical usage:**
+
+    ```typescript
+    'use client'
+
+    import { createClient } from '@/lib/supabase/client'
+    import * as React from 'react'
+
+    export function MyComponent() {
+      const supabase = React.useMemo(() => createClient(), [])
+
+      React.useEffect(() => {
+        supabase.auth.getUser().then(({ data: { user } }) => {
+          console.log(user)
+        })
+      }, [supabase])
+    }
+    ```
+
+    <Note>
+      Wrap `createClient()` in `React.useMemo` (with an empty dependency array) to avoid creating a new client instance on every render.
+    </Note>
+  </Tab>
+
+  <Tab title="Server client">
+    **File:** `lib/supabase/server.ts`
+
+    Use this client in Server Components, API Route Handlers, and Next.js middleware. It is built with `createServerClient` from `@supabase/ssr` and reads/writes session cookies through Next.js `cookies()`.
+
+    ```typescript
+    import { createServerClient } from '@supabase/ssr'
+    import { cookies } from 'next/headers'
+
+    export async function createClient() {
+        const cookieStore = await cookies()
+
+        return createServerClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            {
+                cookies: {
+                    getAll() {
+                        return cookieStore.getAll()
+                    },
+                    setAll(cookiesToSet) {
+                        try {
+                            cookiesToSet.forEach(({ name, value, options }) =>
+                                cookieStore.set(name, value, options)
+                            )
+                        } catch {
+                            // The `setAll` method was called from a Server Component.
+                            // This can be ignored if you have middleware refreshing sessions.
+                        }
+                    },
+                },
+            }
+        )
+    }
+    ```
+
+    **When to use:**
+    - `async` Server Components (e.g. `app/page.tsx`, `app/stations/[id]/page.tsx`)
+    - Route Handlers (`app/api/**/route.ts`)
+    - Middleware (`middleware.ts`)
+
+    **Typical usage:**
+
+    ```typescript
+    import { createClient } from '@/lib/supabase/server'
+
+    export default async function Page() {
+      const supabase = await createClient()
+      const { data: stations } = await supabase.from('stations').select('*')
+      return <pre>{JSON.stringify(stations, null, 2)}</pre>
+    }
+    ```
+
+    <Note>
+      `createClient()` is `async` on the server because `cookies()` from `next/headers` returns a Promise in Next.js 15+. Always `await` it.
+    </Note>
+
+    **Cookie handling note:** The `setAll` implementation silently swallows errors thrown when called from a Server Component, because Server Components cannot mutate response headers. If you configure middleware to refresh sessions, this is safe to ignore.
+  </Tab>
+</Tabs>
+
+---
+
+## Required environment variables
+
+| Variable | Where used |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Both browser and server clients |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Both browser and server clients |
+
+Add these to your `.env.local` file:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
+```
+
+<Warning>
+  Never use the `service_role` key in client-side code. It bypasses Row Level Security and must be kept server-side only.
+</Warning>
+
+---
+
+## Avatar utilities
+
+**File:** `lib/avatars.ts`
+
+PowderNetwork uses emoji-based avatars instead of uploaded images. Each user picks one of eight predefined options stored by ID in `profiles.avatar_url`.
+
+### AVATARS constant
+
+An ordered array of all available avatar options:
+
+```typescript
+export const AVATARS = [
+    { id: 'skier',       emoji: '⛷️',  label: 'Esquiador'     },
+    { id: 'snowboarder', emoji: '🏂',  label: 'Snowboarder'   },
+    { id: 'mountain',    emoji: '🏔️',  label: 'Montaña'       },
+    { id: 'snowflake',   emoji: '❄️',  label: 'Copo de nieve' },
+    { id: 'penguin',     emoji: '🐧',  label: 'Pingüino'      },
+    { id: 'polar-bear',  emoji: '🐻‍❄️', label: 'Oso polar'     },
+    { id: 'goggles',     emoji: '🥽',  label: 'Gafas de ski'  },
+    { id: 'medal',       emoji: '🏅',  label: 'Medalla'       },
+]
+```
+
+Each object has the following shape:
+
+<ResponseField name="id" type="string">
+  Unique identifier stored in `profiles.avatar_url`. Used as the key for lookups.
+</ResponseField>
+
+<ResponseField name="emoji" type="string">
+  The emoji character rendered in the UI wherever the avatar is displayed.
+</ResponseField>
+
+<ResponseField name="label" type="string">
+  Human-readable Spanish label shown in the avatar picker on the profile page.
+</ResponseField>
+
+### getAvatarEmoji()
+
+```typescript
+export function getAvatarEmoji(id: string | null | undefined): string {
+    return AVATARS.find((a) => a.id === id)?.emoji ?? '⛷️'
+}
+```
+
+Looks up the emoji for a given avatar ID. Falls back to `⛷️` (skier) when `id` is `null`, `undefined`, or an unrecognized string.
+
+**Parameters:**
+
+<ParamField path="id" type="string | null | undefined">
+  The avatar ID stored in `profiles.avatar_url`.
+</ParamField>
+
+**Returns:** `string` — the emoji character, or `⛷️` as the default fallback.
+
+**Usage:**
+
+```typescript
+import { getAvatarEmoji } from '@/lib/avatars'
+
+// In a component:
+<div>{getAvatarEmoji(ride.driver_id?.avatar_url)}</div>
+// → "🏂"
+
+<div>{getAvatarEmoji(null)}</div>
+// → "⛷️"
+```
+
+---
+
+## cn() utility
+
+**File:** `lib/utils.ts`
+
+```typescript
+import { clsx, type ClassValue } from "clsx"
+import { twMerge } from "tailwind-merge"
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
+```
+
+A standard className helper that combines [`clsx`](https://github.com/lukeed/clsx) (conditional class logic) with [`tailwind-merge`](https://github.com/dcastil/tailwind-merge) (conflict resolution for Tailwind utility classes).
+
+**Parameters:**
+
+<ParamField path="...inputs" type="ClassValue[]">
+  Any number of class strings, objects, or arrays accepted by `clsx`.
+</ParamField>
+
+**Returns:** `string` — a merged, deduplicated Tailwind class string.
+
+**Usage:**
+
+```typescript
+import { cn } from '@/lib/utils'
+
+<div className={cn(
+  'rounded-xl border p-4',
+  isActive && 'border-primary bg-primary/10',
+  className
+)} />
+```

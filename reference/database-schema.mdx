@@ -1,0 +1,197 @@
+---
+title: "Database schema"
+description: "Reference for all Supabase tables used in PowderNetwork, including columns, types, and SQL definitions."
+---
+
+PowderNetwork uses three tables in Supabase: `stations`, `rides`, and `profiles`. The relationships between them drive every page in the app.
+
+```
+auth.users
+    └── profiles (id → auth.users.id)
+            └── rides.driver_id → profiles.id
+
+stations
+    └── rides.destination_id → stations.id
+```
+
+---
+
+## stations
+
+Stores each ski resort. Data is read-only from the client; you manage it from the Supabase dashboard.
+
+```sql
+CREATE TABLE stations (
+  id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  name           text        NOT NULL,
+  image_url      text        NOT NULL,
+  is_open        boolean     NOT NULL DEFAULT false,
+  snow_thickness text,
+  season_info    text
+);
+```
+
+<ResponseField name="id" type="uuid" required>
+  Primary key. Auto-generated UUID.
+</ResponseField>
+
+<ResponseField name="name" type="text" required>
+  Display name of the ski station, e.g. `"Sierra Nevada"`.
+</ResponseField>
+
+<ResponseField name="image_url" type="text" required>
+  URL of the hero/card image shown in the stations bento grid and inside ride forms.
+</ResponseField>
+
+<ResponseField name="is_open" type="boolean" required>
+  Whether the station is currently open for skiing. Shown as a live badge (`Open` / `Closed`) on station cards.
+</ResponseField>
+
+<ResponseField name="snow_thickness" type="text">
+  Human-readable snow depth string, e.g. `"80 cm"`. Displayed alongside the station name.
+</ResponseField>
+
+<ResponseField name="season_info" type="text">
+  Short season or weather descriptor, e.g. `"Temporada alta"`. Shown next to `snow_thickness`.
+</ResponseField>
+
+---
+
+## rides
+
+Stores every carpooling offer posted by a driver.
+
+```sql
+CREATE TABLE rides (
+  id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  driver_id        uuid        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  destination_id   uuid        NOT NULL REFERENCES stations(id) ON DELETE CASCADE,
+  origin           text        NOT NULL,
+  departure_time   timestamptz NOT NULL,
+  available_seats  integer     NOT NULL DEFAULT 3,
+  price_per_person numeric     NOT NULL DEFAULT 0,
+  has_gear_space   boolean     NOT NULL DEFAULT false
+);
+```
+
+<ResponseField name="id" type="uuid" required>
+  Primary key. Auto-generated UUID.
+</ResponseField>
+
+<ResponseField name="driver_id" type="uuid" required>
+  Foreign key to `profiles.id`. Identifies the user who published the ride. Queries join this field to fetch `full_name`, `username`, and `avatar_url`.
+</ResponseField>
+
+<ResponseField name="destination_id" type="uuid" required>
+  Foreign key to `stations.id`. Queries join this field to fetch the station `name`.
+</ResponseField>
+
+<ResponseField name="origin" type="text" required>
+  Free-text departure city or location entered by the driver, e.g. `"Barcelona"`.
+</ResponseField>
+
+<ResponseField name="departure_time" type="timestamptz" required>
+  Date and time of departure, stored with timezone. Formatted for display using `toLocaleDateString` and `toLocaleTimeString` in `es-ES` locale.
+</ResponseField>
+
+<ResponseField name="available_seats" type="integer" required>
+  Number of seats still available. Decremented by one each time a user reserves a spot. The minimum value enforced by the client is `0`.
+</ResponseField>
+
+<ResponseField name="price_per_person" type="numeric" required>
+  Cost per passenger in euros. `0` is treated as free and displayed as `"Gratis"`.
+</ResponseField>
+
+<ResponseField name="has_gear_space" type="boolean" required>
+  Whether the driver has room for ski/snowboard gear (bags, boards, skis). Shown as an `Equipo` badge on ride cards.
+</ResponseField>
+
+---
+
+## profiles
+
+Extends `auth.users` with app-specific user data. A row is created automatically after sign-up via a Supabase database trigger or from the profile page.
+
+```sql
+CREATE TABLE profiles (
+  id          uuid  PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  username    text,
+  full_name   text,
+  phone       text,
+  ski_level   text CHECK (ski_level IN ('Beginner', 'Intermediate', 'Expert')),
+  avatar_url  text
+);
+```
+
+<ResponseField name="id" type="uuid" required>
+  Primary key. Matches `auth.users.id` exactly.
+</ResponseField>
+
+<ResponseField name="username" type="text">
+  Chosen handle, e.g. `"pow_rider_99"`. Displayed in the user menu and on ride cards when `full_name` is absent.
+</ResponseField>
+
+<ResponseField name="full_name" type="text">
+  Real name. Preferred over `username` wherever a display name is shown.
+</ResponseField>
+
+<ResponseField name="phone" type="text">
+  Optional contact phone number. Stored in the profile but not surfaced in the public ride listings.
+</ResponseField>
+
+<ResponseField name="ski_level" type="text">
+  Self-reported skiing ability. Accepted values: `Beginner`, `Intermediate`, `Expert`. Shown as a colored badge in the user menu.
+</ResponseField>
+
+<ResponseField name="avatar_url" type="text">
+  One of the eight avatar IDs defined in `lib/avatars.ts` (`skier`, `snowboarder`, `mountain`, `snowflake`, `penguin`, `polar-bear`, `goggles`, `medal`). `getAvatarEmoji()` converts the ID to an emoji at render time. May also be an external image URL for OAuth-provided avatars.
+</ResponseField>
+
+---
+
+## Common queries
+
+<Tabs>
+  <Tab title="Fetch all rides">
+    ```typescript
+    const { data: rides } = await supabase
+      .from('rides')
+      .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+      .order('departure_time', { ascending: true })
+    ```
+
+    Used in `app/page.tsx`. Joins both foreign keys so each ride object contains nested `destination_id.name` and `driver_id.*` fields.
+  </Tab>
+  <Tab title="Fetch rides for a station">
+    ```typescript
+    const { data: rides } = await supabase
+      .from('rides')
+      .select('*, destination_id(name), driver_id(full_name, username, avatar_url)')
+      .eq('destination_id', id)
+      .order('departure_time', { ascending: true })
+    ```
+
+    Used in `app/stations/[id]/page.tsx`. Filters by `destination_id` before applying the join.
+  </Tab>
+  <Tab title="Fetch a single station">
+    ```typescript
+    const { data: station } = await supabase
+      .from('stations')
+      .select('*')
+      .eq('id', id)
+      .single()
+    ```
+
+    Returns `null` when no row matches; the station page renders a 404 message in that case.
+  </Tab>
+  <Tab title="Reserve a seat">
+    ```typescript
+    await supabase
+      .from('rides')
+      .update({ available_seats: Math.max(0, ride.available_seats - 1) })
+      .eq('id', ride.id)
+    ```
+
+    Executed client-side in `RideCard` and `HeroReserveButton`. The floor of `0` prevents negative seat counts.
+  </Tab>
+</Tabs>
